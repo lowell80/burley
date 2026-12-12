@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, test } from 'vitest'
-import { CALLOUT_TYPES, findCalloutBlocks, parseCalloutHeader } from './callouts'
+import {
+  CALLOUT_TYPES,
+  buildCalloutDecorations,
+  findCalloutBlocks,
+  parseCalloutHeader,
+} from './callouts'
 import { callout, renderMarkdown } from './markdown'
 import type { Text } from '@codemirror/state'
 import { EditorState } from '@codemirror/state'
+import { markdown } from '@codemirror/lang-markdown'
 
 function docText(markdown: string): Text {
   return EditorState.create({ doc: markdown }).doc
@@ -253,5 +259,36 @@ describe('callout renderer (open/closed state)', () => {
   test('plus-fold callouts are open', () => {
     const spec = parseCalloutHeader('[!warning]+ explicit')
     expect(detailsTag(callout.renderer({ spec, body: 'x' }))).toContain(' open>')
+  })
+})
+
+describe('callout editor decorations', () => {
+  function decorationsFor(doc: string): any[] {
+    const state = EditorState.create({
+      doc,
+      extensions: [markdown()],
+      // Park the cursor after the block so the widget path (not the
+      // cursor-inside raw-source path) is taken.
+      selection: { anchor: doc.length },
+    })
+    const set = buildCalloutDecorations(state)
+    const out: any[] = []
+    set.between(0, Number.MAX_SAFE_INTEGER, (from, to, value: any) => {
+      out.push({ from, to, widget: value.widget })
+    })
+    return out
+  }
+
+  test('callout with inline code in the body still gets a widget', () => {
+    const ranges = decorationsFor('> [!note] driver notes\n> the `amdgpu` driver reserves memory\n')
+    expect(ranges.length).toBe(1)
+    expect(ranges[0].from).toBe(0)
+    expect((ranges[0] as any).widget).toBeTruthy()
+  })
+
+  test('a callout quoted inside a fenced code block is left alone', () => {
+    const ranges = decorationsFor('````\n> [!note] not a callout\n> body\n````\n')
+    const widgets = ranges.filter((r) => (r as any).widget)
+    expect(widgets.length).toBe(0)
   })
 })

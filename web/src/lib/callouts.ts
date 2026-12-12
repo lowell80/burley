@@ -269,18 +269,14 @@ function codeRanges(state: EditorState): Array<[number, number]> {
   return ranges
 }
 
-function overlapsAny(ranges: Array<[number, number]>, from: number, to: number): boolean {
-  for (const [rFrom, rTo] of ranges) {
-    if (from < rTo && to > rFrom) return true
-  }
-  return false
-}
-
-function buildCalloutDecorations(state: EditorState): DecorationSet {
+export function buildCalloutDecorations(state: EditorState): DecorationSet {
   const decorations: Range<Decoration>[] = []
   const readOnly = state.facet(readOnlyFacet)
   const code = codeRanges(state)
-  const blocks = findCalloutBlocks(state.doc).filter((b) => !overlapsAny(code, b.from, b.to))
+  // Only skip callouts whose header line sits *inside* a code region (e.g.
+  // `> [!x]` quoted inside a fenced block). Inline code inside the callout
+  // body must not disqualify the block — that hid real callouts in the editor.
+  const blocks = findCalloutBlocks(state.doc).filter((b) => !code.some(([f, t]) => b.from >= f && b.from < t))
 
   for (const block of blocks) {
     if (!readOnly && selectionTouches(state, block.from, block.to)) {
