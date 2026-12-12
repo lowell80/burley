@@ -27,6 +27,13 @@ work from any folder:
 - [[equations]] — case-insensitive name match, no extension needed
 - [[Not Written Yet]] — unresolved links render dimmed and light up once the note exists
 
+`![[embeds]]` work the same way — images render in place, and the size
+spec is the `|` suffix:
+
+![[banner]]
+
+![[notes/img/banner.png|300]]
+
 ## Math
 
 Inline math: $E = mc^2$ and the Pythagorean identity $a^2 + b^2 = c^2$.

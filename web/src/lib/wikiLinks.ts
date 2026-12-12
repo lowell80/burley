@@ -32,6 +32,51 @@ export interface WikiLinkRef {
 /** Matches a full `[[...]]` token at the start of `src`. */
 export const WIKI_LINK_TOKEN = /^\[\[([^\[\]\n]+?)\]\]/
 
+/** Matches a full `![[...]]` embed token at the start of `src`. */
+export const WIKI_EMBED_TOKEN = /^!\[\[([^\[\]\n]+?)\]\]/
+
+/** Image file extensions that `![[...]]` embeds render as `<img>`. */
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i
+
+export function isImageName(name: string): boolean {
+  return IMAGE_EXT.test(name)
+}
+
+export interface WikiEmbedRef {
+  /** File portion (vault-absolute, like Obsidian embeds). */
+  target: string
+  /** Size spec from `|300` or `|300x200`, if given. */
+  width?: number
+  height?: number
+}
+
+/** Parse the inner text of a `![[...]]` embed (target + optional size spec). */
+export function parseWikiEmbedInner(inner: string): WikiEmbedRef | null {
+  let rest = inner
+  let width: number | undefined
+  let height: number | undefined
+  const pipe = splitOnUnescaped(rest, '|')
+  if (pipe >= 0) {
+    const spec = rest.slice(pipe + 1).trim()
+    rest = rest.slice(0, pipe)
+    const size = /^(\d+)(?:\s*x\s*(\d+))?$/.exec(spec)
+    if (size) {
+      width = Number(size[1])
+      if (size[2]) height = Number(size[2])
+    }
+  }
+  const target = unescapeMd(rest.trim())
+  if (!target) return null
+  return { target, width, height }
+}
+
+/** Parse a `![[...]]` token at the start of `src`; null if it is not one. */
+export function parseWikiEmbed(src: string): WikiEmbedRef | null {
+  const match = WIKI_EMBED_TOKEN.exec(src)
+  if (!match) return null
+  return parseWikiEmbedInner(match[1])
+}
+
 /**
  * Parse the inner text of a wiki link (the part between `[[` and `]]`)
  * into target / heading / alias. Returns null for empty links (`[[]]`).
@@ -68,19 +113,37 @@ export interface NoteIndex {
   byPath: Map<string, string>
   /** Lowercased extensionless base name -> paths (tree order). */
   byName: Map<string, string[]>
+  /** All files (for `![[...]]` embeds): lowercased path (± extension) -> path. */
+  allByPath: Map<string, string>
+  /** All files: lowercased extensionless base name -> paths (tree order). */
+  allByName: Map<string, string[]>
 }
 
-const EMPTY_INDEX: NoteIndex = { byPath: new Map(), byName: new Map() }
+const EMPTY_INDEX: NoteIndex = {
+  byPath: new Map(),
+  byName: new Map(),
+  allByPath: new Map(),
+  allByName: new Map(),
+}
 
 let currentIndex: NoteIndex = EMPTY_INDEX
 
-/** Build a note index from the vault file list (Markdown notes only). */
+/** Build a note index from the vault file list. */
 export function buildNoteIndex(files: FlatFile[]): NoteIndex {
   const byPath = new Map<string, string>()
   const byName = new Map<string, string[]>()
+  const allByPath = new Map<string, string>()
+  const allByName = new Map<string, string[]>()
   for (const file of files) {
-    if (!isMarkdownPath(file.path)) continue
     const lower = file.path.toLowerCase()
+    allByPath.set(lower, file.path)
+    const lowerNoExt = lower.replace(/\.[a-z0-9]+$/, '')
+    if (lowerNoExt !== lower) allByPath.set(lowerNoExt, file.path)
+    const allName = file.name.replace(/\.[a-z0-9]+$/i, '').toLowerCase()
+    const allList = allByName.get(allName)
+    if (allList) allList.push(file.path)
+    else allByName.set(allName, [file.path])
+    if (!isMarkdownPath(file.path)) continue
     byPath.set(lower, file.path)
     byPath.set(lower.replace(/\.(md|markdown|mdown|mkd)$/, ''), file.path)
     const name = file.name.replace(/\.(md|markdown|mdown|mkd)$/i, '').toLowerCase()
@@ -88,7 +151,7 @@ export function buildNoteIndex(files: FlatFile[]): NoteIndex {
     if (list) list.push(file.path)
     else byName.set(name, [file.path])
   }
-  return { byPath, byName }
+  return { byPath, byName, allByPath, allByName }
 }
 
 /** Register the vault note index used by `resolveWikiTarget` (and renderers). */
@@ -110,6 +173,30 @@ export function resolveWikiTarget(target: string, noteIndex: NoteIndex = current
   if (exact) return exact
   const base = norm.slice(norm.lastIndexOf('/') + 1)
   const candidates = noteIndex.byName.get(base)
+  if (!candidates || candidates.length === 0) return null
+  let best = candidates[0]
+  for (const candidate of candidates) {
+    if (candidate.length > best.length) best = candidate
+  }
+  return best
+}
+
+/**
+ * Resolve a `![[...]]` embed target to a vault path (any file type).
+ * Vault-absolute like Obsidian: exact path first (case-insensitive, with or
+ * without the extension), then the base name anywhere in the vault.
+ */
+export function resolveEmbedTarget(target: string, noteIndex: NoteIndex = currentIndex): string | null {
+  if (!target) return null
+  const norm = target.replace(/\\/g, '/').toLowerCase()
+  const exact = noteIndex.allByPath.get(norm)
+  if (exact) return exact
+  const base = norm.slice(norm.lastIndexOf('/') + 1)
+  let candidates = noteIndex.allByName.get(base)
+  if (!candidates) {
+    const noExt = base.replace(/\.[a-z0-9]+$/, '')
+    if (noExt !== base) candidates = noteIndex.allByName.get(noExt)
+  }
   if (!candidates || candidates.length === 0) return null
   let best = candidates[0]
   for (const candidate of candidates) {

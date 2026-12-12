@@ -14,6 +14,9 @@ describe('wiki link rendering', () => {
       file('Example.md'),
       file('Notes/Feature Tour.md'),
       file('equations.md'),
+      file('_attachments/Screenshot_20260717-080810.webp'),
+      file('notes/img/banner.png'),
+      file('data.csv'),
     ])
   })
 
@@ -61,10 +64,11 @@ describe('wiki link rendering', () => {
     expect(html).toContain('href="#details"')
   })
 
-  test('embeds stay literal', () => {
-    const html = renderMarkdown('![[Example]]')
+  test('unresolved embeds stay literal', () => {
+    const html = renderMarkdown('![[Not There.png]]')
     expect(html).not.toContain('<a')
-    expect(html).toContain('![[Example]]')
+    expect(html).not.toContain('<img')
+    expect(html).toContain('![[Not There.png]]')
   })
 
   test('code spans keep the raw token', () => {
@@ -77,5 +81,54 @@ describe('wiki link rendering', () => {
     const html = renderMarkdown('[[Example|<b>bold</b>]]')
     expect(html).toContain('&lt;b&gt;bold&lt;/b&gt;')
     expect(html).not.toContain('<b>bold</b></a>')
+  })
+
+  test('image embed renders an img with the vault path', () => {
+    const html = renderMarkdown('![[banner.png]]')
+    expect(html).toContain('<img')
+    expect(html).toContain('src="notes/img/banner.png"')
+  })
+
+  test('path-qualified image embed', () => {
+    const html = renderMarkdown('![[_attachments/Screenshot_20260717-080810.webp]]')
+    expect(html).toContain('src="_attachments/Screenshot_20260717-080810.webp"')
+  })
+
+  test('embed width spec becomes a max-width style', () => {
+    const html = renderMarkdown('![[banner.png|300]]')
+    expect(html).toContain('max-width: 300px')
+  })
+
+  test('embed width x height spec', () => {
+    const html = renderMarkdown('![[banner.png|300x200]]')
+    expect(html).toContain('max-width: 300px')
+    expect(html).toContain('max-height: 200px')
+  })
+
+  test('unresolved image embed stays literal and dimmed', () => {
+    const html = renderMarkdown('![[Missing.png]]')
+    expect(html).not.toContain('<img')
+    expect(html).toContain('burley-wiki-embed-unresolved')
+    expect(html).toContain('![[Missing.png]]')
+  })
+
+  test('note embed renders as a link, not transclusion', () => {
+    const html = renderMarkdown('![[Feature Tour]]')
+    expect(html).toContain('<a')
+    expect(html).toContain('href="Notes/Feature Tour.md"')
+    expect(html).not.toContain('<img')
+  })
+
+  test('non-image asset embed renders as a link', () => {
+    const html = renderMarkdown('![[data.csv]]')
+    expect(html).toContain('<a')
+    expect(html).toContain('href="data.csv"')
+    expect(html).not.toContain('<img')
+  })
+
+  test('code spans keep the raw embed token', () => {
+    const html = renderMarkdown('`![[banner.png]]`')
+    expect(html).not.toContain('<img')
+    expect(html).toContain('![[banner.png]]')
   })
 })

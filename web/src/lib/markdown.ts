@@ -4,7 +4,19 @@ import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { isValidInlineMath } from './math'
 import { colorSpecToPresentation, extractCellColor, parseColorAttrs } from './colors'
-import { parseWikiLinkInner, resolveWikiTarget, wikiDisplayName, wikiHref } from './wikiLinks'
+import {
+  WIKI_EMBED_TOKEN,
+  WIKI_LINK_TOKEN,
+  isImageName,
+  parseWikiEmbedInner,
+  parseWikiLinkInner,
+  resolveEmbedTarget,
+  resolveWikiTarget,
+  wikiDisplayName,
+  wikiHref,
+  type WikiEmbedRef,
+} from './wikiLinks'
+import { isMarkdownPath } from './paths'
 
 function earliestIndex(src: string, needles: string[]): number {
   let best = -1
@@ -124,18 +136,38 @@ const bracketedColorSpan = {
   },
 }
 
+const wikiEmbed = {
+  name: 'wikiEmbed',
+  level: 'inline' as const,
+  start(src: string) {
+    return src.indexOf('![[')
+  },
+  tokenizer(src: string) {
+    const match = WIKI_EMBED_TOKEN.exec(src)
+    if (!match) return undefined
+    const ref = parseWikiEmbedInner(match[1])
+    if (!ref) return undefined
+    return {
+      type: 'wikiEmbed',
+      raw: match[0],
+      ref,
+      resolved: resolveEmbedTarget(ref.target),
+    }
+  },
+  renderer(token: any) {
+    return renderWikiEmbed(token)
+  },
+}
+
 const wikiLink = {
   name: 'wikiLink',
   level: 'inline' as const,
   start(src: string) {
     return src.indexOf('[[')
   },
-  tokenizer(this: any, src: string, tokens: any[] = []) {
-    const match = /^\[\[([^\[\]\n]+?)\]\]/.exec(src)
+  tokenizer(src: string) {
+    const match = WIKI_LINK_TOKEN.exec(src)
     if (!match) return undefined
-    // `![[...]]` is embed syntax (unsupported in v1) — keep it literal.
-    const last = tokens.at(-1)
-    if (last && last.type === 'text' && /!$/.test(last.text ?? '')) return undefined
     const ref = parseWikiLinkInner(match[1])
     if (!ref) return undefined
     const resolved = ref.target ? resolveWikiTarget(ref.target) : null
@@ -153,13 +185,33 @@ const wikiLink = {
   },
 }
 
+/** Render a `![[...]]` embed: image, note link, asset link, or literal. */
+function renderWikiEmbed(token: any): string {
+  const ref: WikiEmbedRef = token.ref
+  const resolved: string | null = token.resolved
+  if (!resolved) {
+    return `<span class="burley-wiki-embed burley-wiki-embed-unresolved">${escapeHtml(`![[${ref.target}]]`)}</span>`
+  }
+  if (isImageName(resolved)) {
+    const styles: string[] = []
+    if (ref.width) styles.push(`max-width: ${ref.width}px`)
+    if (ref.height) styles.push(`max-height: ${ref.height}px`)
+    const styleAttr = styles.length ? ` style="${styles.join('; ')}"` : ''
+    const alt = escapeHtml(resolved.slice(resolved.lastIndexOf('/') + 1))
+    return `<img class="burley-wiki-embed" src="${escapeHtml(resolved)}" alt="${alt}"${styleAttr} loading="lazy">`
+  }
+  // Note embeds (transclusion) are not supported in v1 — render as a link.
+  const label = isMarkdownPath(resolved) ? wikiDisplayName({ target: resolved }) : resolved.slice(resolved.lastIndexOf('/') + 1)
+  return `<a class="burley-wiki-link" href="${escapeHtml(resolved)}">${escapeHtml(label)}</a>`
+}
+
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
 marked.use({
   gfm: true,
-  extensions: [blockMath, inlineMath, highlightMark, bracketedColorSpan, wikiLink],
+  extensions: [blockMath, inlineMath, highlightMark, bracketedColorSpan, wikiEmbed, wikiLink],
   renderer: {
     tablecell(token) {
       const { spec, content } = extractCellColor(token.text ?? '')

@@ -1018,6 +1018,14 @@ button {
 }
 
 /* Wiki links ([[Note]] syntax) in rendered Markdown */
+.burley-wiki-embed {
+  max-width: 100%;
+  height: auto;
+}
+.burley-wiki-embed-unresolved {
+  color: hsl(var(--muted-foreground));
+  opacity: 0.75;
+}
 .burley-wiki-link {
   color: hsl(var(--md-link));
   text-decoration: underline;

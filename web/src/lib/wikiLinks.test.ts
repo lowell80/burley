@@ -2,8 +2,12 @@ import { describe, expect, test } from 'vitest'
 import type { FlatFile } from './api'
 import {
   buildNoteIndex,
+  isImageName,
+  parseWikiEmbed,
+  parseWikiEmbedInner,
   parseWikiLink,
   parseWikiLinkInner,
+  resolveEmbedTarget,
   resolveWikiTarget,
   wikiDisplayName,
   wikiHref,
@@ -95,6 +99,102 @@ describe('parseWikiLink', () => {
 
   test('nested brackets are rejected', () => {
     expect(parseWikiLink('[[a[b]]')).toBeNull()
+  })
+})
+
+describe('parseWikiEmbedInner', () => {
+  test('plain target', () => {
+    expect(parseWikiEmbedInner('image.png')).toEqual({ target: 'image.png' })
+  })
+
+  test('path-qualified target', () => {
+    expect(parseWikiEmbedInner('_attachments/Screenshot.webp')).toEqual({
+      target: '_attachments/Screenshot.webp',
+    })
+  })
+
+  test('width spec', () => {
+    expect(parseWikiEmbedInner('image.png|300')).toEqual({
+      target: 'image.png',
+      width: 300,
+    })
+  })
+
+  test('width and height spec', () => {
+    expect(parseWikiEmbedInner('image.png|300x200')).toEqual({
+      target: 'image.png',
+      width: 300,
+      height: 200,
+    })
+  })
+
+  test('non-numeric alias is ignored', () => {
+    expect(parseWikiEmbedInner('image.png|caption')).toEqual({ target: 'image.png' })
+  })
+
+  test('empty target is rejected', () => {
+    expect(parseWikiEmbedInner(' ')).toBeNull()
+  })
+})
+
+describe('parseWikiEmbed', () => {
+  test('full token at start', () => {
+    expect(parseWikiEmbed('![[image.png]]')).toEqual({ target: 'image.png' })
+  })
+
+  test('plain [[...]] is not an embed', () => {
+    expect(parseWikiEmbed('[[image.png]]')).toBeNull()
+  })
+})
+
+describe('resolveEmbedTarget', () => {
+  const index = buildNoteIndex([
+    file('notes/Feature Tour.md'),
+    file('_attachments/Screenshot_20260717-080810.webp'),
+    file('notes/img/banner.png'),
+    file('data.csv'),
+  ])
+
+  test('exact path with extension', () => {
+    expect(resolveEmbedTarget('_attachments/Screenshot_20260717-080810.webp', index)).toBe(
+      '_attachments/Screenshot_20260717-080810.webp',
+    )
+  })
+
+  test('case-insensitive exact path', () => {
+    expect(resolveEmbedTarget('NOTES/IMG/BANNER.PNG', index)).toBe('notes/img/banner.png')
+  })
+
+  test('target without extension matches the file', () => {
+    expect(resolveEmbedTarget('_attachments/screenshot_20260717-080810', index)).toBe(
+      '_attachments/Screenshot_20260717-080810.webp',
+    )
+  })
+
+  test('basename match anywhere in the vault', () => {
+    expect(resolveEmbedTarget('banner', index)).toBe('notes/img/banner.png')
+  })
+
+  test('non-image files resolve too (asset links)', () => {
+    expect(resolveEmbedTarget('data.csv', index)).toBe('data.csv')
+  })
+
+  test('unresolved target returns null', () => {
+    expect(resolveEmbedTarget('missing.png', index)).toBeNull()
+  })
+})
+
+describe('isImageName', () => {
+  test('known image extensions', () => {
+    expect(isImageName('a.png')).toBe(true)
+    expect(isImageName('a.JPEG')).toBe(true)
+    expect(isImageName('a.webp')).toBe(true)
+    expect(isImageName('a.svg')).toBe(true)
+  })
+
+  test('non-image files', () => {
+    expect(isImageName('a.md')).toBe(false)
+    expect(isImageName('a.pngx')).toBe(false)
   })
 })
 

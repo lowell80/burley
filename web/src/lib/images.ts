@@ -7,13 +7,17 @@
 import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import type { Tree } from '@lezer/common'
 import { assetVersionFacet, filePathFacet, isMouseSelecting, mouseSelectingEnded, previewGeometryChanged, readOnlyFacet, selectionTouches } from './cm'
 import { isExternalRef, resolveRelative } from './paths'
 import { api } from './api'
 import { getActiveView } from './viewRef'
 import { openFigureAt } from './figures'
+import { isImageName, parseWikiEmbedInner, resolveEmbedTarget } from './wikiLinks'
 
 const IMAGE_SYNTAX = /^!\[([^\]]*)\]\(\s*(?:<([^>]*)>|([^)\s]+))(?:\s+["']([^"']*)["'])?\s*\)$/
+
+const EMBED_TOKEN_GLOBAL = /!\[\[([^\[\]\n]+?)\]\]/g
 
 interface ImageInfo {
   url: string
@@ -138,7 +142,9 @@ function buildImageDecorations(state: EditorState): DecorationSet {
   const currentFile = state.facet(filePathFacet)
   const assetVersion = state.facet(assetVersionFacet)
 
-  syntaxTree(state).iterate({
+  const tree = syntaxTree(state)
+  const codeRanges = collectCodeRanges(tree)
+  tree.iterate({
     enter: (node) => {
       if (node.name !== 'Image') return
       if (!readOnly && selectionTouches(state, node.from, node.to)) return
@@ -156,7 +162,70 @@ function buildImageDecorations(state: EditorState): DecorationSet {
     },
   })
 
+  addEmbedDecorations(state, readOnly, assetVersion, codeRanges, decorations)
+
   return Decoration.set(decorations, true)
+}
+
+/** Code regions where `![[...]]` is literal, not an embed. */
+function collectCodeRanges(tree: Tree): Array<[number, number]> {
+  const ranges: Array<[number, number]> = []
+  tree.iterate({
+    enter: (node) => {
+      if (node.name === 'FencedCode' || node.name === 'InlineCode') {
+        ranges.push([node.from, node.to])
+      }
+    },
+  })
+  return ranges
+}
+
+/**
+ * Previews for `![[image]]` / `![[image|300]]` embeds. Obsidian embed paths
+ * are vault-absolute, so they resolve against the note index, not the
+ * current file's directory. Note transclusion is not supported.
+ */
+function addEmbedDecorations(
+  state: EditorState,
+  readOnly: boolean,
+  assetVersion: number,
+  codeRanges: Array<[number, number]>,
+  decorations: Range<Decoration>[],
+): void {
+  const doc = state.doc
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i)
+    EMBED_TOKEN_GLOBAL.lastIndex = 0
+    for (let match = EMBED_TOKEN_GLOBAL.exec(line.text); match; match = EMBED_TOKEN_GLOBAL.exec(line.text)) {
+      const from = line.from + match.index
+      const to = from + match[0].length
+      if (overlapsAny(codeRanges, from, to)) continue
+      if (!readOnly && selectionTouches(state, from, to)) continue
+      const ref = parseWikiEmbedInner(match[1])
+      if (!ref) continue
+      const resolved = resolveEmbedTarget(ref.target)
+      if (!resolved) continue
+      if (!isImageName(resolved)) continue
+      const name = resolved.slice(resolved.lastIndexOf('/') + 1)
+      decorations.push(
+        Decoration.replace({
+          widget: new ImageWidget(
+            { url: api.assetUrl(resolved, assetVersion), alt: name, title: '', width: ref.width ?? null },
+            from + 3,
+            from,
+            readOnly,
+          ),
+        }).range(from, to),
+      )
+    }
+  }
+}
+
+function overlapsAny(ranges: Array<[number, number]>, from: number, to: number): boolean {
+  for (const [rFrom, rTo] of ranges) {
+    if (from < rTo && to > rFrom) return true
+  }
+  return false
 }
 
 /** Inline image previews with vault-relative URL resolution. */

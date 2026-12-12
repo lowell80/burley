@@ -241,6 +241,7 @@ function addWikiLinkDecorations(
     for (let match = WIKI_TOKEN_GLOBAL.exec(line.text); match; match = WIKI_TOKEN_GLOBAL.exec(line.text)) {
       const from = line.from + match.index
       const to = from + match[0].length
+      if (match.index > 0 && line.text[match.index - 1] === '!') continue // embed: handled by the image preview
       if (overlapsAny(codeRanges, from, to)) continue
       if (!readOnly && selectionTouches(state, from, to)) continue
       const ref = parseWikiLinkInner(match[1])
