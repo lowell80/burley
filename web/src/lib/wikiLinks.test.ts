@@ -179,8 +179,20 @@ describe('resolveEmbedTarget', () => {
     expect(resolveEmbedTarget('data.csv', index)).toBe('data.csv')
   })
 
-  test('unresolved target returns null', () => {
-    expect(resolveEmbedTarget('missing.png', index)).toBeNull()
+  test('unresolved extension-less target returns null', () => {
+    expect(resolveEmbedTarget('missing', index)).toBeNull()
+  })
+
+  test('explicit extension is trusted even when absent from the filtered index', () => {
+    const noImages = buildNoteIndex([file('notes/Feature Tour.md')])
+    expect(resolveEmbedTarget('_attachments/Screenshot_20260717-081828.webp', noImages)).toBe(
+      '_attachments/Screenshot_20260717-081828.webp',
+    )
+  })
+
+  test('unresolved extension-less target is not trusted', () => {
+    const noImages = buildNoteIndex([file('notes/Feature Tour.md')])
+    expect(resolveEmbedTarget('screenshot', noImages)).toBeNull()
   })
 })
 

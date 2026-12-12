@@ -65,10 +65,10 @@ describe('wiki link rendering', () => {
   })
 
   test('unresolved embeds stay literal', () => {
-    const html = renderMarkdown('![[Not There.png]]')
+    const html = renderMarkdown('![[Not There]]')
     expect(html).not.toContain('<a')
     expect(html).not.toContain('<img')
-    expect(html).toContain('![[Not There.png]]')
+    expect(html).toContain('![[Not There]]')
   })
 
   test('code spans keep the raw token', () => {
@@ -105,11 +105,10 @@ describe('wiki link rendering', () => {
     expect(html).toContain('max-height: 200px')
   })
 
-  test('unresolved image embed stays literal and dimmed', () => {
+  test('extension target renders an img even when absent from the filtered index', () => {
     const html = renderMarkdown('![[Missing.png]]')
-    expect(html).not.toContain('<img')
-    expect(html).toContain('burley-wiki-embed-unresolved')
-    expect(html).toContain('![[Missing.png]]')
+    expect(html).toContain('<img')
+    expect(html).toContain('src="Missing.png"')
   })
 
   test('note embed renders as a link, not transclusion', () => {

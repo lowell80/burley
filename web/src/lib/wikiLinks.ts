@@ -197,7 +197,13 @@ export function resolveEmbedTarget(target: string, noteIndex: NoteIndex = curren
     const noExt = base.replace(/\.[a-z0-9]+$/, '')
     if (noExt !== base) candidates = noteIndex.allByName.get(noExt)
   }
-  if (!candidates || candidates.length === 0) return null
+  if (!candidates || candidates.length === 0) {
+    // The file list is filtered by the user's enabled file types (images
+    // are often disabled), so an explicit extension is trusted as a
+    // vault-absolute path — like Obsidian, embeds are path-based.
+    if (/\.[a-z0-9]+$/i.test(target)) return target.replace(/\\/g, '/')
+    return null
+  }
   let best = candidates[0]
   for (const candidate of candidates) {
     if (candidate.length > best.length) best = candidate
