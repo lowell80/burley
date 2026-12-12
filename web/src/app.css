@@ -1012,6 +1012,22 @@ button {
   color: var(--accent);
 }
 
+/* Wiki links ([[Note]] syntax) in rendered Markdown */
+.burley-wiki-link {
+  color: hsl(var(--md-link));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.burley-wiki-link:hover {
+  color: var(--accent);
+}
+.burley-wiki-link-unresolved {
+  color: hsl(var(--muted-foreground));
+  opacity: 0.75;
+}
+
 /* Math */
 .cm-burley-math {
   cursor: pointer;

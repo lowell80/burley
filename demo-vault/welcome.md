@@ -17,6 +17,16 @@ saves atomically with conflict detection.
 This is **bold**, this is *italic*, this is ~~struck through~~, and this is `inline code`. Links *such* as [the todo list](./notes/todo.md) navigate inside Burley; external links
 like [the CodeMirror docs](https://codemirror.net) open in a new tab.
 
+## Wiki links
+
+Obsidian-style `[[wiki links]]` resolve against the whole vault, so short names
+work from any folder:
+
+- [[Feature Tour|the feature tour]] — alias for the display text
+- [[Feature Tour#Lists|feature tour, lists section]] — jump to a heading
+- [[equations]] — case-insensitive name match, no extension needed
+- [[Not Written Yet]] — unresolved links render dimmed and light up once the note exists
+
 ## Math
 
 Inline math: $E = mc^2$ and the Pythagorean identity $a^2 + b^2 = c^2$.

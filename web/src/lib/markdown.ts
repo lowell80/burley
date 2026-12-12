@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { isValidInlineMath } from './math'
 import { colorSpecToPresentation, extractCellColor, parseColorAttrs } from './colors'
+import { parseWikiLinkInner, resolveWikiTarget, wikiDisplayName, wikiHref } from './wikiLinks'
 
 function earliestIndex(src: string, needles: string[]): number {
   let best = -1
@@ -123,9 +124,42 @@ const bracketedColorSpan = {
   },
 }
 
+const wikiLink = {
+  name: 'wikiLink',
+  level: 'inline' as const,
+  start(src: string) {
+    return src.indexOf('[[')
+  },
+  tokenizer(this: any, src: string, tokens: any[] = []) {
+    const match = /^\[\[([^\[\]\n]+?)\]\]/.exec(src)
+    if (!match) return undefined
+    // `![[...]]` is embed syntax (unsupported in v1) — keep it literal.
+    const last = tokens.at(-1)
+    if (last && last.type === 'text' && /!$/.test(last.text ?? '')) return undefined
+    const ref = parseWikiLinkInner(match[1])
+    if (!ref) return undefined
+    const resolved = ref.target ? resolveWikiTarget(ref.target) : null
+    return {
+      type: 'wikiLink',
+      raw: match[0],
+      resolved: !!resolved,
+      href: wikiHref(ref, resolved),
+      label: wikiDisplayName(ref),
+    }
+  },
+  renderer(token: any) {
+    const cls = token.resolved ? 'burley-wiki-link' : 'burley-wiki-link burley-wiki-link-unresolved'
+    return `<a class="${cls}" href="${escapeHtml(token.href)}">${escapeHtml(token.label)}</a>`
+  },
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
 marked.use({
   gfm: true,
-  extensions: [blockMath, inlineMath, highlightMark, bracketedColorSpan],
+  extensions: [blockMath, inlineMath, highlightMark, bracketedColorSpan, wikiLink],
   renderer: {
     tablecell(token) {
       const { spec, content } = extractCellColor(token.text ?? '')

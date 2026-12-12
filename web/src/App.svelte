@@ -13,6 +13,7 @@ import { bugReportUrl, openExternal, REPO_URL } from './lib/project'
 import { cleanSuggestion, SPARKLE_LABELS, SPARKLE_PROMPTS, type SparkleAction } from './lib/sparkle'
 import { wordDiff } from './lib/diff'
   import { renderMarkdown, extractFencedBlocks, type FencedBlock } from './lib/markdown'
+  import { setWikiLinkIndex } from './lib/wikiLinks'
   import { buildExportHtml, downloadHtml, exportFileName, printPdf } from './lib/export'
   import SettingsModal from './components/SettingsModal.svelte'
   import ShortcutsModal from './components/ShortcutsModal.svelte'
@@ -85,6 +86,11 @@ import { wordDiff } from './lib/diff'
   let treeCacheInfo = $state<{ entries: number; bytes: number; updatedAt: number } | null>(null)
   let loadError = $state('')
   let scopePath = $state<string | null>(null)
+
+  // Keep the wiki-link resolver in sync with the vault note index.
+  $effect(() => {
+    setWikiLinkIndex(files)
+  })
 
   let currentPath = $state('')
   let format = $state<TextFormat>(defaultFormat)
