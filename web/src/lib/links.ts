@@ -9,9 +9,12 @@
 import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import type { Tree } from '@lezer/common'
 import { setMouseSelecting } from 'codemirror-live-markdown'
 import { filePathFacet, isMouseSelecting, mouseSelectingEnded, previewGeometryChanged, readOnlyFacet, selectionTouches } from './cm'
 import { isExternalRef, noteTabUrl, openNoteInNewTab, resolveRelative } from './paths'
+import { parseWikiLinkInner, resolveWikiTarget, wikiDisplayName } from './wikiLinks'
+import { slugifyHeading } from './outline'
 import { api } from './api'
 import { getActiveView } from './viewRef'
 
@@ -39,9 +42,10 @@ export function getLinkClickBehavior(): 'toggle' | 'open' {
 /**
  * Resolve and open an internal note, heading anchor, or vault asset link
  * clicked inside a rendered table cell. Returns false for external URLs so the
- * native anchor handles them normally.
+ * native anchor handles them normally. Wiki links (`.burley-wiki-link`)
+ * carry vault-absolute hrefs, so they skip the relative-to-current-file step.
  */
-export function openTableLink(href: string, currentFile: string): boolean {
+export function openTableLink(href: string, currentFile: string, vaultAbsolute = false): boolean {
   if (!href || href === '#') return false
   if (href.startsWith('#')) {
     openPathHandler?.(`${currentFile}${href}`)
@@ -50,7 +54,8 @@ export function openTableLink(href: string, currentFile: string): boolean {
   if (!isExternalRef(href)) {
     const hashIdx = href.indexOf('#')
     const hashPart = hashIdx >= 0 ? href.slice(hashIdx) : ''
-    const resolved = resolveRelative(currentFile, href.split('#')[0])
+    const rawPath = href.split('#')[0]
+    const resolved = vaultAbsolute ? rawPath : resolveRelative(currentFile, rawPath)
     if (resolved && NOTE_FILE.test(resolved)) {
       openPathHandler?.(`${resolved}${hashPart}`)
       return true
@@ -71,6 +76,7 @@ class LinkWidget extends WidgetType {
     readonly title: string,
     readonly internalPath: string | null,
     readonly editPos: number,
+    readonly className: string = 'cm-burley-link',
   ) {
     super()
   }
@@ -86,7 +92,7 @@ class LinkWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const anchor = document.createElement('a')
-    anchor.className = 'cm-burley-link'
+    anchor.className = this.className
     anchor.draggable = false
     anchor.textContent = this.label || this.url || 'link'
     anchor.title = `${this.internalPath || this.title || this.url} — Ctrl/Cmd-click to edit`
@@ -142,8 +148,6 @@ class LinkWidget extends WidgetType {
       anchor.href = this.url
       anchor.target = '_blank'
       anchor.rel = 'noopener noreferrer'
-    } else {
-      anchor.href = '#'
     }
     return anchor
   }
@@ -158,7 +162,9 @@ function buildLinkDecorations(state: EditorState): DecorationSet {
   const readOnly = state.facet(readOnlyFacet)
   const currentFile = state.facet(filePathFacet)
 
-  syntaxTree(state).iterate({
+  const tree = syntaxTree(state)
+  const codeRanges = collectCodeRanges(tree)
+  tree.iterate({
     enter: (node) => {
       if (node.name !== 'Link') return
       if (!readOnly && selectionTouches(state, node.from, node.to)) return
@@ -197,7 +203,72 @@ function buildLinkDecorations(state: EditorState): DecorationSet {
     },
   })
 
+  addWikiLinkDecorations(state, readOnly, currentFile, codeRanges, decorations)
+
   return Decoration.set(decorations, true)
+}
+
+const WIKI_TOKEN_GLOBAL = /\[\[([^\[\]\n]+?)\]\]/g
+
+/** Code regions where `[[...]]` is literal, not a link. */
+function collectCodeRanges(tree: Tree): Array<[number, number]> {
+  const ranges: Array<[number, number]> = []
+  tree.iterate({
+    enter: (node) => {
+      if (node.name === 'FencedCode' || node.name === 'InlineCode') {
+        ranges.push([node.from, node.to])
+      }
+    },
+  })
+  return ranges
+}
+
+/**
+ * Wiki link previews for `[[Target]]`, `[[Target|Alias]]`, `[[Target#Heading]]`.
+ * The markdown grammar has no node for these, so scan lines outside code regions.
+ */
+function addWikiLinkDecorations(
+  state: EditorState,
+  readOnly: boolean,
+  currentFile: string,
+  codeRanges: Array<[number, number]>,
+  decorations: Range<Decoration>[],
+): void {
+  const doc = state.doc
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i)
+    WIKI_TOKEN_GLOBAL.lastIndex = 0
+    for (let match = WIKI_TOKEN_GLOBAL.exec(line.text); match; match = WIKI_TOKEN_GLOBAL.exec(line.text)) {
+      const from = line.from + match.index
+      const to = from + match[0].length
+      if (overlapsAny(codeRanges, from, to)) continue
+      if (!readOnly && selectionTouches(state, from, to)) continue
+      const ref = parseWikiLinkInner(match[1])
+      if (!ref) continue
+      let internalPath: string | null = null
+      if (ref.target) {
+        const path = resolveWikiTarget(ref.target)
+        if (path) internalPath = ref.heading ? `${path}#${slugifyHeading(ref.heading)}` : path
+      } else if (ref.heading && currentFile) {
+        internalPath = `${currentFile}#${slugifyHeading(ref.heading)}`
+      }
+      const cls = internalPath
+        ? 'cm-burley-link cm-burley-wiki-link'
+        : 'cm-burley-link cm-burley-wiki-link cm-burley-wiki-link-unresolved'
+      decorations.push(
+        Decoration.replace({
+          widget: new LinkWidget(wikiDisplayName(ref), '', '', internalPath, from + 1, cls),
+        }).range(from, to),
+      )
+    }
+  }
+}
+
+function overlapsAny(ranges: Array<[number, number]>, from: number, to: number): boolean {
+  for (const [rFrom, rTo] of ranges) {
+    if (from < rTo && to > rFrom) return true
+  }
+  return false
 }
 
 /** Inline link previews with internal Markdown navigation. */

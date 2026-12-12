@@ -454,7 +454,7 @@ class TableController {
         return
       }
       const href = anchor.getAttribute('href') ?? ''
-      if (openTableLink(href, this.currentFile)) {
+      if (openTableLink(href, this.currentFile, anchor.classList.contains('burley-wiki-link'))) {
         event.preventDefault()
         event.stopPropagation()
         return

@@ -6,7 +6,7 @@
   import { countWords, decodeForEditor, defaultFormat, encodeForSave, type TextFormat } from './lib/text'
   import { baseName, dirOf, formatBytes, formatFileName, isHtmlPath, isMarkdownPath, normalizeExplicitPath, openNoteInNewTab, stripMdExt } from './lib/paths'
   import type { PaletteCommand } from './lib/palette'
-  import { setLinkClickBehavior } from './lib/links'
+  import { openTableLink, setLinkClickBehavior } from './lib/links'
 import { restartLuaVM, setLuaDocument, setLuaNotifyHandler } from './lib/lua/runner'
 import { setFigureOpenHandler, type FigureItem } from './lib/figures'
 import { bugReportUrl, openExternal, REPO_URL } from './lib/project'
@@ -944,6 +944,40 @@ import { wordDiff } from './lib/diff'
       insertTreeNode(entries, file)
     }
   }
+
+  /** Route rendered-Markdown link clicks (split view, Talk) through in-app navigation. */
+  function handleRenderedLinkClick(event: MouseEvent, currentFile: string): void {
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const anchor = target.closest('a')
+    if (!anchor) return
+    const href = anchor.getAttribute('href') ?? ''
+    if (openTableLink(href, currentFile, anchor.classList.contains('burley-wiki-link'))) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  // Delegated listeners on the rendered-Markdown containers (the anchors are
+  // injected via {@html}, so per-element handlers are not possible).
+  let splitDocEl = $state<HTMLElement | null>(null)
+  let talkPanelEl = $state<HTMLElement | null>(null)
+
+  $effect(() => {
+    const el = splitDocEl
+    if (!el) return
+    const handler = (event: MouseEvent) => handleRenderedLinkClick(event, splitPath)
+    el.addEventListener('click', handler)
+    return () => el.removeEventListener('click', handler)
+  })
+
+  $effect(() => {
+    const el = talkPanelEl
+    if (!el) return
+    const handler = (event: MouseEvent) => handleRenderedLinkClick(event, currentPath)
+    el.addEventListener('click', handler)
+    return () => el.removeEventListener('click', handler)
+  })
 
   function applyTreeDelta(response: TreeResponse) {
     for (const removedPath of response.removed ?? []) {
@@ -4055,7 +4089,12 @@ import { wordDiff } from './lib/diff'
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
               ></iframe>
             {:else}
-              <article class="split-doc" data-md-style={markdownStyle} style={`zoom: ${markdownZoom / 100}`}>
+              <article
+                class="split-doc"
+                data-md-style={markdownStyle}
+                style={`zoom: ${markdownZoom / 100}`}
+                bind:this={splitDocEl}
+              >
                 {@html splitHtmlRendered}
               </article>
             {/if}
@@ -4065,7 +4104,7 @@ import { wordDiff } from './lib/diff'
     </div>
 
     {#if talkOpen}
-      <aside class="talk-panel" aria-label="Talk">
+      <aside class="talk-panel" aria-label="Talk" bind:this={talkPanelEl}>
         <header class="talk-head">
           <span class="talk-title">Talk</span>
           {#if agents.length > 1}
@@ -4213,7 +4252,9 @@ import { wordDiff } from './lib/diff'
                       <button class="talk-insert" onclick={() => copyTalkSuggestion(index)}>Copy</button>
                     </div>
                   {:else if message.content}
-                    <div class="talk-markdown">{@html renderMarkdown(message.content)}</div>
+                    <div class="talk-markdown">
+                      {@html renderMarkdown(message.content)}
+                    </div>
                     {#each extractFencedBlocks(message.content) as block, blockIndex (blockIndex)}
                       <button class="talk-insert" onclick={() => insertTalkBlock(block)}>
                         Insert {block.lang || 'code'} at cursor

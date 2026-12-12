@@ -1008,6 +1008,11 @@ button {
   border-bottom: 1px dashed hsl(var(--md-link) / 0.5);
   text-decoration: none;
 }
+.cm-burley-wiki-link-unresolved {
+  color: hsl(var(--muted-foreground));
+  opacity: 0.75;
+  border-bottom: 1px dashed hsl(var(--muted-foreground) / 0.4);
+}
 .cm-burley-link:hover {
   color: var(--accent);
 }
