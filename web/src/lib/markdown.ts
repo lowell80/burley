@@ -140,7 +140,7 @@ const bracketedColorSpan = {
 // --- Callouts (Obsidian-style `> [!type]` blocks) ---------------------------
 
 const CALL_OUT_BLOCK =
-  /^ {0,3}[ \t]?>[ \t]?\[![a-zA-Z][a-zA-Z0-9]*[ \t]*[+-]?[ \t]*[^\n]*(?:\n {0,3}[ \t]?>[ \t]?[^\n]*)*/
+  /^ {0,3}[ \t]?>[ \t]?\[![a-zA-Z][a-zA-Z0-9_-]*[ \t]*[+-]?[ \t]*[^\n]*(?:\n {0,3}[ \t]?>[ \t]?[^\n]*)*/
 const CALL_OUT_QUOTE_PREFIX = /^ {0,3}[ \t]?>[ \t]?/
 
 export const callout = {
@@ -176,7 +176,8 @@ export const callout = {
     const bodyHtml = token.body.trim() ? (marked.parse(token.body) as string) : ''
     return (
       `<details class="burley-callout burley-callout-${escapeHtml(spec.type)}"${open}>` +
-      `<summary class="burley-callout-head"><span class="burley-callout-icon">${spec.icon}</span>` +
+      `<summary class="burley-callout-head">` +
+      (spec.noIcon ? '' : `<span class="burley-callout-icon">${spec.icon}</span>`) +
       `<span class="burley-callout-title">${escapeHtml(spec.label)}</span></summary>` +
       `<div class="burley-callout-content">${bodyHtml}</div>` +
       `</details>`

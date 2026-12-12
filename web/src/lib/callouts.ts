@@ -72,11 +72,26 @@ export interface CalloutSpec {
   label: string
   icon: string
   collapsed: boolean
+  /** True for `[!type|noicon]` — the header renders without an icon. */
+  noIcon: boolean
   /** False for user-defined types (styled with the neutral scheme). */
   known: boolean
 }
 
-const HEADER_RE = /^\[!([a-zA-Z][a-zA-Z0-9]*)\][ \t]*([+-])?[ \t]*(.*)$/
+// Types may contain dashes/underscores (`[!meeting-summary]`); an optional
+// `|mods` list inside the brackets sets header options (`[!note|noicon]`).
+const HEADER_RE = /^\[!([a-zA-Z][a-zA-Z0-9_-]*)(\|([^\]]*))?\][ \t]*([+-])?[ \t]*(.*)$/
+
+/** Header modifiers understood from `[!type|mods]`. */
+function parseHeaderModifiers(raw: string | undefined): { noIcon: boolean } {
+  const mods = new Set(
+    (raw ?? '')
+      .split(/[,\s]+/)
+      .map((m) => m.trim().toLowerCase())
+      .filter(Boolean)
+  )
+  return { noIcon: mods.has('noicon') }
+}
 
 /**
  * Parse the text of a blockquote line that may open a callout, i.e. the line
@@ -86,8 +101,9 @@ export function parseCalloutHeader(line: string): CalloutSpec | null {
   const match = HEADER_RE.exec(line.trim())
   if (!match) return null
   const rawType = match[1].toLowerCase()
-  const fold = match[2]
-  const title = match[3].trim()
+  const { noIcon } = parseHeaderModifiers(match[3])
+  const fold = match[4]
+  const title = match[5].trim()
   const canonical = CALLOUT_TYPES[rawType] ? rawType : CALLOUT_ALIASES[rawType]
   if (canonical) {
     const spec = CALLOUT_TYPES[canonical]
@@ -97,11 +113,20 @@ export function parseCalloutHeader(line: string): CalloutSpec | null {
       label: title || spec.label,
       icon: spec.icon,
       collapsed: fold === '-',
+      noIcon,
       known: true,
     }
   }
   // Unknown (user-defined) types render with the neutral scheme, like Obsidian.
-  return { type: rawType, rawType, label: title || rawType, icon: '📎', collapsed: fold === '-', known: false }
+  return {
+    type: rawType,
+    rawType,
+    label: title || rawType,
+    icon: '📎',
+    collapsed: fold === '-',
+    noIcon,
+    known: false,
+  }
 }
 
 /** A callout block in the document (header line + consecutive `>` lines). */
@@ -181,6 +206,7 @@ class CalloutWidget extends WidgetType {
       other.block.spec.label === this.block.spec.label &&
       other.block.spec.icon === this.block.spec.icon &&
       other.block.spec.collapsed === this.block.spec.collapsed &&
+      other.block.spec.noIcon === this.block.spec.noIcon &&
       other.block.bodyText === this.block.bodyText
     )
   }
@@ -193,13 +219,18 @@ class CalloutWidget extends WidgetType {
 
     const head = document.createElement('summary')
     head.className = 'burley-callout-head'
-    const icon = document.createElement('span')
-    icon.className = 'burley-callout-icon'
-    icon.textContent = spec.icon
+    const children: HTMLElement[] = []
+    if (!spec.noIcon) {
+      const icon = document.createElement('span')
+      icon.className = 'burley-callout-icon'
+      icon.textContent = spec.icon
+      children.push(icon)
+    }
     const title = document.createElement('span')
     title.className = 'burley-callout-title'
     title.textContent = spec.label
-    head.append(icon, title)
+    children.push(title)
+    head.append(...children)
 
     const content = document.createElement('div')
     content.className = 'burley-callout-content'

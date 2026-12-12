@@ -49,6 +49,15 @@ Obsidian-style callouts are styled, and `+`/`-` control the initial fold:
 > `question`, `todo`, `success`, `warning`, `failure`, `danger`, `bug`,
 > `quote`, `example` — plus any custom type like `[!roadmap]`.
 
+Custom types may use dashes, and `|noicon` skips the icon:
+
+> [!meeting-summary] Meeting Summary, Meeting Notes
+> These are typically from someone else, possibly a PM. Inline `code` in the
+> body is fine.
+
+> [!meeting-summary|noicon] The same type without an icon
+> Add `|noicon` to any type to drop the leading icon.
+
 ## Math
 
 Inline math: $E = mc^2$ and the Pythagorean identity $a^2 + b^2 = c^2$.

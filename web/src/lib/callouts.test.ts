@@ -54,6 +54,30 @@ describe('parseCalloutHeader', () => {
     expect(spec!.known).toBe(false)
   })
 
+  test('dashed and underscored type names are allowed', () => {
+    const spec = parseCalloutHeader('[!meeting-summary] Meeting Summary, Meeting Notes')
+    expect(spec!.type).toBe('meeting-summary')
+    expect(spec!.label).toBe('Meeting Summary, Meeting Notes')
+    expect(spec!.known).toBe(false)
+    expect(parseCalloutHeader('[!my_type]')!.type).toBe('my_type')
+  })
+
+  test('pipe modifier noicon suppresses the icon', () => {
+    expect(parseCalloutHeader('[!OTHER|noicon] Skip')!.noIcon).toBe(true)
+    expect(parseCalloutHeader('[!note|noicon]')!.noIcon).toBe(true)
+  })
+
+  test('pipe modifier combines with the fold markers', () => {
+    const spec = parseCalloutHeader('[!warning|noicon]-')
+    expect(spec!.noIcon).toBe(true)
+    expect(spec!.collapsed).toBe(true)
+  })
+
+  test('unknown pipe modifiers are ignored, plain headers have noicon false', () => {
+    expect(parseCalloutHeader('[!tip|frobnicate]')!.noIcon).toBe(false)
+    expect(parseCalloutHeader('[!tip]')!.noIcon).toBe(false)
+  })
+
   test('non-callout lines return null', () => {
     expect(parseCalloutHeader('plain text')).toBeNull()
     expect(parseCalloutHeader('[!no space]')).toBeNull()
@@ -153,7 +177,7 @@ describe('callout rendering (marked extension)', () => {
 
   test('title and type are escaped', () => {
     const html = callout.renderer({
-      spec: { type: 'note', rawType: 'note', label: '<b>x</b>', icon: '📝', collapsed: false, known: true },
+      spec: { type: 'note', rawType: 'note', label: '<b>x</b>', icon: '📝', collapsed: false, noIcon: false, known: true },
       body: '',
     })
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
@@ -187,5 +211,47 @@ describe('callout rendering (full pipeline)', () => {
   test('code spans containing the header are untouched', () => {
     const html = renderMarkdown('`> [!note]` is not a callout')
     expect(html).not.toContain('burley-callout-head')
+  })
+
+  test('dashed custom types render with their own class', () => {
+    const spec = parseCalloutHeader('[!meeting-summary] Meeting Notes')
+    const html = callout.renderer({ spec, body: 'body' })
+    expect(html).toContain('burley-callout-meeting-summary')
+    expect(html).toContain('Meeting Notes')
+  })
+
+  test('noicon modifier removes the icon from the rendered header', () => {
+    const spec = parseCalloutHeader('[!note|noicon] bare')
+    const html = callout.renderer({ spec, body: 'body' })
+    expect(html).toContain('burley-callout-title')
+    expect(html).not.toContain('burley-callout-icon')
+    const withIcon = callout.renderer({ spec: { ...spec, noIcon: false }, body: 'body' })
+    expect(withIcon).toContain('burley-callout-icon')
+  })
+})
+
+describe('callout renderer (open/closed state)', () => {
+  // Assert the <details> tag directly — happy-dom strips it from sanitized
+  // output, so the renderer is the deterministic surface for this.
+  function detailsTag(html: string): string {
+    const m = /<details[^>]*>/.exec(html)
+    return m ? m[0] : ''
+  }
+
+  test('plain callouts are open by default', () => {
+    expect(detailsTag(renderCallout('tip', 'A tip', 'body'))).toBe(
+      '<details class="burley-callout burley-callout-tip" open>',
+    )
+  })
+
+  test('minus-fold callouts are closed by default', () => {
+    expect(detailsTag(renderCallout('tip', 'A tip', 'body', true))).toBe(
+      '<details class="burley-callout burley-callout-tip">',
+    )
+  })
+
+  test('plus-fold callouts are open', () => {
+    const spec = parseCalloutHeader('[!warning]+ explicit')
+    expect(detailsTag(callout.renderer({ spec, body: 'x' }))).toContain(' open>')
   })
 })
