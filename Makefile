@@ -60,6 +60,7 @@ test-go:
 
 check:
 	cd $(WEB_DIR) && npm run check
+	cd $(WEB_DIR) && npm run test
 
 clean:
 	rm -rf $(BIN_DIR) $(WEB_DIR)/dist $(DIST_DIR)
