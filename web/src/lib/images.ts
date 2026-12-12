@@ -14,6 +14,7 @@ import { api } from './api'
 import { getActiveView } from './viewRef'
 import { openFigureAt } from './figures'
 import { isImageName, parseWikiEmbedInner, resolveEmbedTarget } from './wikiLinks'
+import { calloutRanges } from './callouts'
 
 const IMAGE_SYNTAX = /^!\[([^\]]*)\]\(\s*(?:<([^>]*)>|([^)\s]+))(?:\s+["']([^"']*)["'])?\s*\)$/
 
@@ -143,7 +144,7 @@ function buildImageDecorations(state: EditorState): DecorationSet {
   const assetVersion = state.facet(assetVersionFacet)
 
   const tree = syntaxTree(state)
-  const codeRanges = collectCodeRanges(tree)
+  const codeRanges = [...collectCodeRanges(tree), ...calloutRanges(state.doc)]
   tree.iterate({
     enter: (node) => {
       if (node.name !== 'Image') return

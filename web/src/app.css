@@ -1017,6 +1017,53 @@ button {
   color: var(--accent);
 }
 
+/* Obsidian-style callouts (> [!type] blocks) */
+.burley-callout {
+  --co-accent: hsl(var(--muted-foreground));
+  --co-bg: hsl(var(--muted) / 0.35);
+  border: 1px solid color-mix(in srgb, var(--co-accent) 30%, transparent);
+  border-left: 4px solid var(--co-accent);
+  border-radius: 8px;
+  background: var(--co-bg);
+  margin: 0.75em 0;
+  font-size: 0.95em;
+}
+.burley-callout-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em 0.75em;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--co-accent);
+  list-style: none;
+}
+.burley-callout-head::-webkit-details-marker {
+  display: none;
+}
+.burley-callout-icon {
+  font-size: 1.1em;
+}
+.burley-callout-content {
+  padding: 0.25em 0.75em 0.6em;
+}
+.burley-callout-content:empty {
+  display: none;
+}
+.burley-callout-note { --co-accent: #888; }
+.burley-callout-abstract { --co-accent: #22bcee; }
+.burley-callout-info { --co-accent: #25a9d6; }
+.burley-callout-tip { --co-accent: #2a8e2e; }
+.burley-callout-success { --co-accent: #087c4f; }
+.burley-callout-question { --co-accent: #9063c1; }
+.burley-callout-todo { --co-accent: #d06f04; }
+.burley-callout-warning { --co-accent: #cb9103; }
+.burley-callout-failure { --co-accent: #a22029; }
+.burley-callout-danger { --co-accent: #cb4b4b; }
+.burley-callout-bug { --co-accent: #ac8316; }
+.burley-callout-quote { --co-accent: #a0a0a0; }
+.burley-callout-example { --co-accent: #6c757d; }
+
 /* Wiki links ([[Note]] syntax) in rendered Markdown */
 .burley-wiki-embed {
   max-width: 100%;

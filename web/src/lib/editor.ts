@@ -36,6 +36,7 @@ import { listMarkerStyler } from './lists'
 import { tableEditorField } from './tables'
 import { frontmatterField } from './frontmatter'
 import { detailsField } from './details'
+import { calloutField } from './callouts'
 import { commentsField } from './comments'
 import {
   activeCommentField,
@@ -200,6 +201,7 @@ function previewExtensions(): Extension[] {
     mouseSelectingField,
     frontmatterField(),
     detailsField(),
+    calloutField,
     commentsField(),
     activeCommentField,
     pendingCommentField,
@@ -356,7 +358,7 @@ export function createEditor(parent: HTMLElement, opts: EditorOptions): EditorCo
   // dragging a text selection.
   const onMouseDown = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null
-    if (target?.closest('.cm-burley-table-widget, .cm-burley-details-wrap, .cm-burley-block, .cm-burley-lua-cell')) {
+    if (target?.closest('.cm-burley-table-widget, .cm-burley-details-wrap, .cm-burley-callout-wrap, .cm-burley-block, .cm-burley-lua-cell')) {
       return
     }
     const winSel = window.getSelection()

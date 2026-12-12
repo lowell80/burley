@@ -14,6 +14,7 @@ import { setMouseSelecting } from 'codemirror-live-markdown'
 import { filePathFacet, isMouseSelecting, mouseSelectingEnded, previewGeometryChanged, readOnlyFacet, selectionTouches } from './cm'
 import { isExternalRef, noteTabUrl, openNoteInNewTab, resolveRelative } from './paths'
 import { parseWikiLinkInner, resolveWikiTarget, wikiDisplayName } from './wikiLinks'
+import { calloutRanges } from './callouts'
 import { slugifyHeading } from './outline'
 import { api } from './api'
 import { getActiveView } from './viewRef'
@@ -163,7 +164,7 @@ function buildLinkDecorations(state: EditorState): DecorationSet {
   const currentFile = state.facet(filePathFacet)
 
   const tree = syntaxTree(state)
-  const codeRanges = collectCodeRanges(tree)
+  const codeRanges = [...collectCodeRanges(tree), ...calloutRanges(state.doc)]
   tree.iterate({
     enter: (node) => {
       if (node.name !== 'Link') return

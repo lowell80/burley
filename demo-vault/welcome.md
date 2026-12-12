@@ -34,6 +34,21 @@ spec is the `|` suffix:
 
 ![[notes/img/banner.png|300]]
 
+## Callouts
+
+Obsidian-style callouts are styled, and `+`/`-` control the initial fold:
+
+> [!note] A plain note
+> Notes gather asides that would break the flow of the page.
+
+> [!tip]- A folded tip
+> The `-` starts this callout collapsed — click the header to expand.
+
+> [!warning] Watch out
+> Warnings get a louder accent. Types: `note`, `abstract`, `info`, `tip`,
+> `question`, `todo`, `success`, `warning`, `failure`, `danger`, `bug`,
+> `quote`, `example` — plus any custom type like `[!roadmap]`.
+
 ## Math
 
 Inline math: $E = mc^2$ and the Pythagorean identity $a^2 + b^2 = c^2$.

@@ -10,6 +10,7 @@ import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemir
 import { syntaxTree } from '@codemirror/language'
 import { isMouseSelecting, mouseSelectingEnded, readOnlyFacet, selectionTouches } from './cm'
 import { renderMarkdown } from './markdown'
+import { calloutRanges } from './callouts'
 
 interface DetailsMatch {
   from: number
@@ -47,7 +48,10 @@ function findDetailsBlocks(state: EditorState): DetailsMatch[] {
   const text = state.doc.toString()
   if (!text.toLowerCase().includes('<details')) return []
 
-  const fenced = findFencedRanges(state)
+  const fenced = [
+    ...findFencedRanges(state),
+    ...calloutRanges(state.doc).map(([from, to]) => ({ from, to })),
+  ]
   const tokens: Array<{ pos: number; end: number; kind: 'open' | 'close'; attrs: string }> = []
 
   OPEN_TAG_RE.lastIndex = 0

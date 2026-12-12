@@ -17,6 +17,7 @@ import {
   type WikiEmbedRef,
 } from './wikiLinks'
 import { isMarkdownPath } from './paths'
+import { parseCalloutHeader, setCalloutBodyRenderer, type CalloutSpec } from './callouts'
 
 function earliestIndex(src: string, needles: string[]): number {
   let best = -1
@@ -136,6 +137,53 @@ const bracketedColorSpan = {
   },
 }
 
+// --- Callouts (Obsidian-style `> [!type]` blocks) ---------------------------
+
+const CALL_OUT_BLOCK =
+  /^ {0,3}[ \t]?>[ \t]?\[![a-zA-Z][a-zA-Z0-9]*[ \t]*[+-]?[ \t]*[^\n]*(?:\n {0,3}[ \t]?>[ \t]?[^\n]*)*/
+const CALL_OUT_QUOTE_PREFIX = /^ {0,3}[ \t]?>[ \t]?/
+
+export const callout = {
+  name: 'callout',
+  level: 'block' as const,
+  start(src: string) {
+    // Marked calls this with the source minus its first character to find
+    // where a paragraph should stop. Only accept a match at a true line
+    // start, so `> [!x]` inside a code span (or mid-line) never splits a
+    // paragraph.
+    const match = /^[ \t]{0,3}>[ \t]?\[!/m.exec(src)
+    if (!match) return -1
+    if (match.index === 0) return -1
+    if (src[match.index - 1] !== '\n') return -1
+    return match.index
+  },
+  tokenizer(src: string) {
+    const match = CALL_OUT_BLOCK.exec(src)
+    if (!match) return undefined
+    const raw = match[0]
+    const lines = raw.split('\n')
+    const spec: CalloutSpec | null = parseCalloutHeader(lines[0].replace(CALL_OUT_QUOTE_PREFIX, ''))
+    if (!spec) return undefined
+    const body = lines
+      .slice(1)
+      .map((l) => l.replace(CALL_OUT_QUOTE_PREFIX, ''))
+      .join('\n')
+    return { type: 'callout', raw, spec, body }
+  },
+  renderer(token: any) {
+    const spec: CalloutSpec = token.spec
+    const open = spec.collapsed ? '' : ' open'
+    const bodyHtml = token.body.trim() ? (marked.parse(token.body) as string) : ''
+    return (
+      `<details class="burley-callout burley-callout-${escapeHtml(spec.type)}"${open}>` +
+      `<summary class="burley-callout-head"><span class="burley-callout-icon">${spec.icon}</span>` +
+      `<span class="burley-callout-title">${escapeHtml(spec.label)}</span></summary>` +
+      `<div class="burley-callout-content">${bodyHtml}</div>` +
+      `</details>`
+    )
+  },
+}
+
 const wikiEmbed = {
   name: 'wikiEmbed',
   level: 'inline' as const,
@@ -211,7 +259,7 @@ function escapeHtml(text: string): string {
 
 marked.use({
   gfm: true,
-  extensions: [blockMath, inlineMath, highlightMark, bracketedColorSpan, wikiEmbed, wikiLink],
+  extensions: [blockMath, inlineMath, highlightMark, bracketedColorSpan, callout, wikiEmbed, wikiLink],
   renderer: {
     tablecell(token) {
       const { spec, content } = extractCellColor(token.text ?? '')
@@ -235,6 +283,9 @@ export function renderMarkdown(markdown: string): string {
     ADD_ATTR: ['target', 'rel'],
   })
 }
+
+// The callout preview widget renders its body with the same pipeline.
+setCalloutBodyRenderer(renderMarkdown)
 
 export interface FencedBlock {
   lang: string

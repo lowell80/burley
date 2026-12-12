@@ -16,6 +16,7 @@
 import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { setMouseSelecting } from 'codemirror-live-markdown'
+import { calloutRanges } from './callouts'
 import { isInCode, isMouseSelecting, mouseSelectingEnded, previewGeometryChanged, readOnlyFacet, selectionTouches } from './cm'
 import { getActiveView } from './viewRef'
 import katex from 'katex'
@@ -187,7 +188,7 @@ function buildInlineDecorations(state: EditorState): DecorationSet {
   const decorations: Range<Decoration>[] = []
   const readOnly = state.facet(readOnlyFacet)
   const text = state.doc.toString()
-  const covered: Array<[number, number]> = []
+  const covered: Array<[number, number]> = calloutRanges(state.doc)
 
   const addMatches = (
     pattern: RegExp,
@@ -257,9 +258,11 @@ export const inlineMathPlugin: Extension = ViewPlugin.fromClass(
 function buildBlockMath(state: EditorState): DecorationSet {
   const decorations: Range<Decoration>[] = []
   const readOnly = state.facet(readOnlyFacet)
+  const callouts = calloutRanges(state.doc)
   const pairs = findBlockMathPairs(state)
 
   for (const pair of pairs) {
+    if (callouts.some(([a, b]) => pair.from < b && pair.to > a)) continue
     if (!readOnly && selectionTouches(state, pair.from, pair.to)) {
       for (let pos = pair.from; pos <= pair.to; ) {
         const line = state.doc.lineAt(pos)
