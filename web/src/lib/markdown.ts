@@ -174,11 +174,14 @@ export const callout = {
     const spec: CalloutSpec = token.spec
     const open = spec.collapsed ? '' : ' open'
     const bodyHtml = token.body.trim() ? (marked.parse(token.body) as string) : ''
+    // Titles render inline markdown like Obsidian (links, emphasis, wiki
+    // links); the whole document still goes through DOMPurify.
+    const titleHtml = spec.label ? marked.parseInline(spec.label) : ''
     return (
       `<details class="burley-callout burley-callout-${escapeHtml(spec.type)}"${open}>` +
       `<summary class="burley-callout-head">` +
       (spec.noIcon ? '' : `<span class="burley-callout-icon">${spec.icon}</span>`) +
-      `<span class="burley-callout-title">${escapeHtml(spec.label)}</span></summary>` +
+      `<span class="burley-callout-title">${titleHtml}</span></summary>` +
       `<div class="burley-callout-content">${bodyHtml}</div>` +
       `</details>`
     )

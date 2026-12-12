@@ -181,13 +181,21 @@ describe('callout rendering (marked extension)', () => {
     expect(html).toContain('Q3')
   })
 
-  test('title and type are escaped', () => {
+  test('titles render inline markdown (links, emphasis)', () => {
     const html = callout.renderer({
-      spec: { type: 'note', rawType: 'note', label: '<b>x</b>', icon: '📝', collapsed: false, noIcon: false, known: true },
+      spec: {
+        type: 'note',
+        rawType: 'note',
+        label: '[Sapphire r9700 not 32GB?](https://example.com/x)',
+        icon: '📝',
+        collapsed: false,
+        noIcon: false,
+        known: true,
+      },
       body: '',
     })
-    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
-    expect(html).not.toContain('<b>x</b>')
+    expect(html).toContain('<a href="https://example.com/x"')
+    expect(html).toContain('Sapphire r9700 not 32GB?')
   })
 })
 
